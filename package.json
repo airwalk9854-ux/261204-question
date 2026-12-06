@@ -14,5 +14,8 @@
     "@vitejs/devtools-rolldown": "^0.8.3",
     "@vitejs/devtools-vite": "^0.8.3",
     "vite": "^8.4.0"
+  },
+  "dependencies": {
+    "firebase": "^13.4.0"
   }
 }

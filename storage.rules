@@ -1,0 +1,25 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function member(classId) {
+      return signedIn() && firestore.exists(/databases/(default)/documents/classes/$(classId)/members/$(request.auth.uid));
+    }
+
+    function teacher(classId) {
+      return member(classId)
+        && firestore.get(/databases/(default)/documents/classes/$(classId)/members/$(request.auth.uid)).data.role == 'teacher';
+    }
+
+    match /classes/{classId}/materials/{fileName} {
+      allow read: if member(classId);
+      allow create, update: if teacher(classId)
+        && request.resource.size < 20 * 1024 * 1024
+        && request.resource.contentType.matches('application/pdf|text/plain|application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+      allow delete: if teacher(classId);
+    }
+  }
+}
