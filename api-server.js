@@ -11,7 +11,7 @@ try {
     const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/)
     if (match && !process.env[match[1]]) process.env[match[1]] = match[2].replace(/^['"]|['"]$/g, '')
   }
-} catch {}
+} catch { }
 
 const port = Number(process.env.API_PORT || 8787)
 const projectId = process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID
@@ -160,7 +160,7 @@ const server = http.createServer(async (req, res) => {
       if (!await authenticate(req, res, true)) return
       const { curriculum = {}, mode = 'review' } = JSON.parse(bodyText || '{}')
       const text = await respond(
-        '다음 2022 개정 교육과정 및 수업 설계를 검토하세요.\n성취기준: ' + (curriculum.achievement || '미입력') + '\n핵심 개념: ' + (curriculum.concept || '미입력') + '\n핵심 아이디어: ' + (curriculum.idea || '미입력') + '\n핵심 질문: ' + (curriculum.essential || '미입력') + '\n요청 모드: ' + mode,
+        '다음 2022 개정 교육과정 및 수업 설계를 검토하세요.\n과목: ' + (curriculum.subject || '미입력') + '\n단원: ' + (curriculum.unit || '미입력') + '\n성취기준: ' + (curriculum.achievement || '미입력') + '\n핵심 개념: ' + (curriculum.concept || '미입력') + '\n핵심 아이디어: ' + (curriculum.idea || '미입력') + '\n핵심 질문: ' + (curriculum.essential || '미입력') + '\n요청 모드: ' + mode,
         '당신은 개념 기반 탐구 학습과 2022 개정 교육과정에 익숙한 교육과정 설계 조력자입니다. 핵심 개념, 핵심 아이디어, 핵심 질문이 성취기준과 정합적인지 평가하고 학생이 개념 간 관계를 탐구하게 하세요. 한국어 JSON 객체만 반환하세요: {"feedback":"검토 및 개선 제안","idea":"핵심 아이디어 초안","essential":"핵심 질문 초안"}. ' + (mode === 'generate' ? '핵심 아이디어와 핵심 질문의 구체적인 초안을 각각 생성하세요.' : '기존 내용을 검토하고 핵심 아이디어와 질문의 보완 초안을 제시하세요.') + ' 핵심 질문은 교사가 조정할 수 있는 초안으로 작성하세요.',
         { searchFiles: true },
       )
@@ -197,8 +197,8 @@ const server = http.createServer(async (req, res) => {
     if (typeof question !== 'string' || !question.trim()) return send(res, 400, { error: '탐구 질문을 입력해 주세요.' })
 
     const text = await respond(
-      '학생 질문:\n' + question.trim() + '\n\n수업 맥락:\n성취기준: ' + (curriculum.achievement || '미입력') + '\n핵심 개념: ' + (curriculum.concept || '미입력') + '\n핵심 아이디어: ' + (curriculum.idea || '미입력') + '\n핵심 질문: ' + (curriculum.essential || '미입력'),
-      '당신은 중학생의 개념 기반 탐구 질문을 돕는 교사입니다. 한국어로 답하고, 학생 대신 질문을 완성하거나 새 질문을 써주지 말고 발전 방향을 제안하세요. 질문 유형을 사실적 질문, 개념적 질문, 논쟁적 질문 중 하나로 분류하세요. 학술적 깊이 점수는 1부터 100까지 정수로 평가하세요. 배경지식에는 확실하지 않은 내용을 단정하지 말고 입력된 수업 맥락과 검색된 참고 자료를 우선 반영하세요. 다음 JSON 객체만 반환하세요: {"type":"사실적 질문|개념적 질문|논쟁적 질문","score":1,"feedback":"질문을 발전시키는 구체적인 제안","background":"관련 사실 및 배경 지식"}',
+      '학생 질문:\n' + question.trim() + '\n\n수업 맥락:\n과목: ' + (curriculum.subject || '미입력') + '\n단원: ' + (curriculum.unit || '미입력') + '\n성취기준: ' + (curriculum.achievement || '미입력') + '\n핵심 개념: ' + (curriculum.concept || '미입력') + '\n핵심 아이디어: ' + (curriculum.idea || '미입력') + '\n핵심 질문: ' + (curriculum.essential || '미입력'),
+      '당신은 중학생의 개념 기반 탐구 질문을 돕는 교사입니다. 반드시 입력된 과목, 단원, 성취기준, 핵심 개념, 핵심 아이디어, 핵심 질문을 분석 기준으로 삼으세요. 질문의 단원 관련성과 성취기준 정합성을 평가하고, 단원 내용과 관계없는 일반적인 질문 조언은 하지 마세요. 단원과 성취기준이 비어 있으면 비어 있다고 판단하고 특정 교육과정과 연결된 것처럼 꾸며내지 마세요. 한국어로 답하고 학생 대신 질문을 완성하지 말고, 현재 질문에서 수업 목표에 맞게 발전시킬 방향을 구체적으로 제안하세요. 질문 유형을 사실적 질문, 개념적 질문, 논쟁적 질문 중 하나로 분류하세요. 깊이 점수는 개념적 깊이뿐 아니라 해당 단원 및 성취기준과의 정합성도 반영해 1부터 100까지 정수로 평가하세요. 배경지식에는 확실하지 않은 내용을 단정하지 말고 입력된 교육과정 맥락과 검색된 참고 자료만 근거로 삼으세요. 다음 JSON 객체만 반환하세요: {"type":"사실적 질문|개념적 질문|논쟁적 질문","score":1,"feedback":"단원·성취기준 정합성과 질문 발전 방향을 포함한 구체적인 제안","background":"입력한 교육과정과 검색 자료에 근거한 배경 지식"}',
       { searchFiles: true },
     )
     const result = JSON.parse(text.trim())

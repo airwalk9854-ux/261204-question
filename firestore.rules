@@ -19,6 +19,11 @@ service cloud.firestore {
       allow delete: if isTeacher();
     }
 
+    match /classroomSettings/{settingId} {
+      allow read: if signedIn();
+      allow create, update, delete: if isTeacher();
+    }
+
     match /classes/{classId}/{document=**} {
       allow read, write: if false;
     }

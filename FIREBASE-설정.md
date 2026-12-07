@@ -21,6 +21,8 @@ Firebase Console의 **Authentication → 시작하기 → 로그인 방법 → G
 
 학생별 현재 작업은 `classroomStudents/{Firebase UID}`에 저장됩니다. 학생은 본인 기록만 읽고 쓸 수 있고, 교사 이메일 목록의 계정은 전체 학생 기록을 실시간으로 읽을 수 있습니다.
 
+교사가 저장한 과목·단원·교육과정 정보는 `classroomSettings/curriculum` 문서에 저장됩니다. 로그인한 학생은 이 설정을 읽고, 교사만 변경할 수 있습니다.
+
 ## 4. 교사 계정 추가
 
 새 교사는 앱에서 본인의 Google 계정으로 한 번 로그인하면 Authentication 사용자로 등록됩니다. 교사 권한은 아래 두 설정에 같은 이메일을 넣어 부여합니다.
