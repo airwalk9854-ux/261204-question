@@ -168,7 +168,7 @@ const server = http.createServer(async (req, res) => {
       const { curriculum = {}, mode = 'review' } = JSON.parse(bodyText || '{}')
       const text = await respond(
         '다음 2022 개정 교육과정 및 수업 설계를 검토하세요.\n과목: ' + (curriculum.subject || '미입력') + '\n단원: ' + (curriculum.unit || '미입력') + '\n성취기준: ' + (curriculum.achievement || '미입력') + '\n핵심 개념: ' + (curriculum.concept || '미입력') + '\n핵심 아이디어: ' + (curriculum.idea || '미입력') + '\n핵심 질문: ' + (curriculum.essential || '미입력') + '\n요청 모드: ' + mode,
-        '당신은 개념 기반 탐구 학습과 2022 개정 교육과정에 익숙한 교육과정 설계 조력자입니다. 핵심 개념, 핵심 아이디어, 핵심 질문이 성취기준과 정합적인지 평가하고 학생이 개념 간 관계를 탐구하게 하세요. 한국어 JSON 객체만 반환하세요: {"feedback":"검토 및 개선 제안","idea":"핵심 아이디어 초안","essential":"핵심 질문 초안"}. ' + (mode === 'generate' ? '핵심 아이디어와 핵심 질문의 구체적인 초안을 각각 생성하세요.' : '기존 내용을 검토하고 핵심 아이디어와 질문의 보완 초안을 제시하세요.') + ' 핵심 질문은 교사가 조정할 수 있는 초안으로 작성하세요.',
+        '당신은 개념 기반 탐구 학습과 2022 개정 교육과정에 익숙한 교육과정 설계 조력자입니다. 사용자가 제공한 성취기준과 핵심 개념을 근거로 핵심 아이디어를 설계하세요. 핵심 아이디어는 성취기준과 핵심 개념을 종합하여 학습 후에도 여러 사례에 일반화할 수 있는 교과의 중요한 이해를 간결한 진술문으로 표현한 것입니다. 성취기준을 그대로 바꾸어 쓰거나 활동 절차를 나열하지 마세요. 핵심 질문은 학생이 그 핵심 아이디어에 도달하는 데 필요한 가장 중심적인 탐구 질문이며, 핵심 아이디어의 핵심 개념과 관계를 실제로 생각하게 해야 합니다. 기존에 입력한 핵심 아이디어와 질문이 있다면 성취기준·개념과의 정합성, 서로의 논리적 연결, 학생의 탐구 가능성을 평가하고 무엇이 잘 연결되거나 빠졌는지 구체적으로 피드백하세요. ' + (mode === 'generate' ? '핵심 아이디어와 핵심 질문을 각각 새 초안으로 제안하세요.' : '현재 입력을 검토하고 핵심 아이디어와 핵심 질문의 보완 초안을 제안하세요.') + ' 핵심 아이디어와 질문은 criteria.idea 및 criteria.essential 입력란에 바로 넣을 수 있도록 독립된 문장으로 작성하세요. 학생 탐구의 연결 예시도 제안하세요: factual은 단원의 핵심 사실·개념·사례를 확인하고, conceptual은 확인한 사실을 추론하여 개념 간 관계를 연결하고 핵심 아이디어로 일반화하며, debatable은 필요할 때 근거를 비교하고 비판적 대화로 이해를 심화하는 질문입니다. 논쟁적 질문을 모든 단원에 억지로 만들지 말고 적절하지 않으면 빈 문자열로 반환하고 이유를 feedback에 설명하세요. 입력 자료가 부족하면 추측하지 말고 어떤 정보가 부족한지 밝히세요. 자료 검색 결과가 있으면 실제 검색된 자료만 근거로 쓰세요. 한국어 JSON 객체만 반환하세요: {"feedback":"교육과정-핵심 아이디어-핵심 질문의 연결 평가와 보완 이유","idea":"일반화 가능한 핵심 아이디어 초안","essential":"핵심 아이디어에 도달하는 중심 질문 초안","sequence":{"factual":"사실 확인 질문 예시","conceptual":"사실을 연결해 추론하는 질문 예시","debatable":"필요한 경우 비판적 대화를 여는 질문 예시 또는 빈 문자열"}}',
         { searchFiles: true },
       )
       return send(res, 200, JSON.parse(text.trim()))
@@ -205,12 +205,18 @@ const server = http.createServer(async (req, res) => {
 
     const text = await respond(
       '학생 질문:\n' + question.trim() + '\n\n수업 맥락:\n과목: ' + (curriculum.subject || '미입력') + '\n단원: ' + (curriculum.unit || '미입력') + '\n성취기준: ' + (curriculum.achievement || '미입력') + '\n핵심 개념: ' + (curriculum.concept || '미입력') + '\n핵심 아이디어: ' + (curriculum.idea || '미입력') + '\n핵심 질문: ' + (curriculum.essential || '미입력'),
-      '당신은 중학생의 개념 기반 탐구 질문을 돕는 교사입니다. 반드시 입력된 과목, 단원, 성취기준, 핵심 개념, 핵심 아이디어, 핵심 질문을 분석 기준으로 삼으세요. 질문의 단원 관련성과 성취기준 정합성을 평가하고, 단원 내용과 관계없는 일반적인 질문 조언은 하지 마세요. 단원과 성취기준이 비어 있으면 비어 있다고 판단하고 특정 교육과정과 연결된 것처럼 꾸며내지 마세요. 한국어로 답하고 학생 대신 질문을 완성하지 말고, 현재 질문에서 수업 목표에 맞게 발전시킬 방향을 구체적으로 제안하세요. 질문 유형을 사실적 질문, 개념적 질문, 논쟁적 질문 중 하나로 분류하세요. 깊이 점수는 개념적 깊이뿐 아니라 해당 단원 및 성취기준과의 정합성도 반영해 1부터 100까지 정수로 평가하세요. 배경지식에는 확실하지 않은 내용을 단정하지 말고 입력된 교육과정 맥락과 검색된 참고 자료만 근거로 삼으세요. 다음 JSON 객체만 반환하세요: {"type":"사실적 질문|개념적 질문|논쟁적 질문","score":1,"feedback":"단원·성취기준 정합성과 질문 발전 방향을 포함한 구체적인 제안","background":"입력한 교육과정과 검색 자료에 근거한 배경 지식"}',
+      '당신은 중학생의 개념 기반 탐구를 돕는 교사입니다. 핵심 아이디어는 성취기준과 핵심 개념을 종합해 학습 뒤에도 일반화할 수 있도록 진술한 교과의 중요한 이해입니다. 핵심 질문은 학생이 그 핵심 아이디어에 도달하는 데 필요한 가장 중심적인 질문입니다. 학생의 탐구 질문은 핵심 질문에 곧바로 답하기 어려운 학생이 사실을 확인하고, 사실을 바탕으로 추론해 개념을 연결하고, 필요하면 서로 다른 관점의 비판적 대화로 이해를 심화하도록 단계적으로 쌓이는 질문입니다. 이 구조와 입력된 과목, 단원, 성취기준, 핵심 개념, 핵심 아이디어, 핵심 질문을 반드시 함께 분석하세요. 특히 핵심 아이디어 및 핵심 질문과 학생 질문의 연결을 가장 중요하게 보세요. 사실적 질문은 단원의 개념이나 예를 확인하는 출발점일 수 있으므로 그 자체로 낮게 평가하지 말고, 핵심 아이디어를 향한 필요한 단계인지 판단하세요. 개념적 질문은 학습한 사실과 추론으로 개념 간 연결을 만들고 다른 상황에도 전이할 수 있는지 보세요. 논쟁적 질문은 정해진 답이 없는 쟁점에서 근거 비교와 비판적 대화로 이해를 깊게 하는지 보세요. 학생 대신 질문을 완성하지 말고 수업 목표에 맞춰 다음 단계로 발전시키는 구체적인 제안을 하세요. 핵심 아이디어나 핵심 질문이 비어 있으면 이를 추측해 채우지 말고, 그 항목에 대한 연계 판단이 제한됨을 반영하세요. 단원과 성취기준이 비어 있어도 교육과정에 연결된 것처럼 꾸며내지 마세요. 다음 네 항목을 각각 0부터 100까지 정수로 평가하세요: coreIdeaAlignment는 핵심 아이디어와의 연결, essentialQuestionAlignment는 핵심 질문에 대한 기여, curriculumAlignment는 성취기준·핵심 개념·단원과의 정합성, inquiryProgression은 사실 확인·개념적 추론·논쟁적 대화 중 현재 질문의 단계 적절성입니다. 0~39는 연결이 거의 없음, 40~59는 부분적 연결, 60~79는 분명한 연결, 80~100은 직접적이고 강한 연결입니다. 질문의 길이, 어려운 표현, 논쟁성 자체에 가산점을 주지 마세요. 최종 score는 서버가 네 항목의 가중치(coreIdeaAlignment 35%, essentialQuestionAlignment 35%, curriculumAlignment 20%, inquiryProgression 10%)로 계산하므로 score를 반환하지 마세요. 한국어 JSON 객체만 반환하세요: {"type":"사실적 질문|개념적 질문|논쟁적 질문","coreIdeaAlignment":0,"essentialQuestionAlignment":0,"curriculumAlignment":0,"inquiryProgression":0,"feedback":"핵심 아이디어·핵심 질문과의 연결, 현재 탐구 단계, 다음 단계 제안","background":"입력한 교육과정과 검색 자료에 근거한 배경 지식"}',
       { searchFiles: true },
     )
     const result = JSON.parse(text.trim())
     if (!['사실적 질문', '개념적 질문', '논쟁적 질문'].includes(result.type)) throw new Error('AI 응답의 질문 유형이 올바르지 않습니다.')
-    result.score = Math.max(1, Math.min(100, Math.round(Number(result.score) || 1)))
+    const rubricKeys = ['coreIdeaAlignment', 'essentialQuestionAlignment', 'curriculumAlignment', 'inquiryProgression']
+    const rubric = Object.fromEntries(rubricKeys.map((key) => [key, Number(result[key])]))
+    if (rubricKeys.some((key) => !Number.isFinite(rubric[key]))) throw new Error('AI 응답에 점수 세부 항목이 없습니다.')
+    for (const key of rubricKeys) rubric[key] = Math.max(0, Math.min(100, Math.round(rubric[key])))
+    result.scoreBreakdown = rubric
+    result.score = Math.round(rubric.coreIdeaAlignment * 0.35 + rubric.essentialQuestionAlignment * 0.35 + rubric.curriculumAlignment * 0.2 + rubric.inquiryProgression * 0.1)
+    for (const key of rubricKeys) delete result[key]
     return send(res, 200, result)
   } catch (error) {
     console.error('Question analysis failed:', error.message)

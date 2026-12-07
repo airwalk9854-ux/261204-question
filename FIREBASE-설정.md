@@ -52,11 +52,7 @@ GOOGLE_APPLICATION_CREDENTIALS=C:/secure/firebase-admin-key.json
 
 ## 7. 실행
 
-두 명령을 각각 별도 터미널에서 실행합니다.
-
-```powershell
-npm.cmd run api
-```
+로컬 개발에서는 아래 명령 한 번으로 Vite 앱과 API 서버가 함께 실행됩니다.
 
 ```powershell
 npm.cmd run dev

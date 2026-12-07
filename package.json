@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node dev.js",
+    "dev:vite": "vite",
     "api": "node api-server.js",
     "build": "vite build",
     "preview": "vite preview"
