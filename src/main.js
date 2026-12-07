@@ -6,12 +6,12 @@ const read=()=>{try{return JSON.parse(localStorage.getItem('inquiryStudents'))||
 const draftSaveTimers=new Map()
 const write=(x,{immediate=false}={})=>{localStorage.setItem('inquiryStudents',JSON.stringify(x));if(firestore&&user?.uid){const {db,api}=firestore;const record=x.find(s=>s.uid===user.uid);if(record){const payload={...record,uid:user.uid};clearTimeout(draftSaveTimers.get(user.uid));const save=()=>api.setDoc(api.doc(db,'classroomStudents',user.uid),payload,{merge:true}).catch(()=>{cloudState='error'});if(immediate)save();else draftSaveTimers.set(user.uid,setTimeout(save,500))}}}
 let students=read(), user=null, activeTab='overview', docNames=[], criteria={subject:'과학',unit:'기후와 우리 생활',achievement:'',concept:'변화 · 관계 · 지속 가능성',idea:'',essential:'변화는 우리 삶과 환경을 어떻게 바꿀까요?'}
-let firestore=null, cloudState='demo', cloudUnsub=null, teacherEmails=['airwalk9854@gmail.com']
+let firestore=null, cloudState='demo', cloudUnsub=null, teacherEmails=['airwalk9854@gmail.com'], questionExamples=null, questionExamplesKey='', questionExamplesPending=null
 const app=document.querySelector('#app')
 async function apiFetch(url,options={}){const {getFirebaseIdToken}=await import('./firebase-client.js');const token=await getFirebaseIdToken();const headers=new Headers(options.headers||{});headers.set('authorization','Bearer '+token);return fetch(url,{...options,headers,signal:options.signal||AbortSignal.timeout(90000)})}
 async function readApiResponse(response){const body=await response.text();if(!body.trim())return {error:'API 서버에서 빈 응답을 받았습니다. npm run dev로 앱과 API 서버를 함께 실행한 뒤 다시 시도해 주세요.'};try{return JSON.parse(body)}catch{return {error:'API 서버가 JSON이 아닌 응답을 반환했습니다. 서버 실행 상태를 확인해 주세요.'}}}
 async function loadCurriculumForAnalysis(){if(firestore){const {db,api}=firestore;const snapshot=await api.getDoc(api.doc(db,'classroomSettings','curriculum'));if(!snapshot.exists())throw new Error('교사가 과목·단원과 성취기준을 먼저 저장해야 분석할 수 있습니다.');criteria={...criteria,...snapshot.data()};localStorage.setItem('inquiryCriteria',JSON.stringify(criteria))}return {...criteria}}
-function updateStudentCurriculumView(){const labels={classLabel:`${criteria.subject||'과목 미설정'} · ${criteria.unit||'단원 미설정'}`,unitLabel:criteria.unit||'단원 미설정',conceptLabel:criteria.concept||'핵심 개념 미설정',essentialLabel:criteria.essential||'핵심 질문 미설정'};for(const [id,value] of Object.entries(labels)){const element=document.getElementById(id);if(element)element.textContent=value}}
+function updateStudentCurriculumView(){const labels={classLabel:`${criteria.subject||'과목 미설정'} · ${criteria.unit||'단원 미설정'}`,unitLabel:criteria.unit||'단원 미설정',conceptLabel:criteria.concept||'핵심 개념 미설정',essentialLabel:criteria.essential||'핵심 질문 미설정'};for(const [id,value] of Object.entries(labels)){const element=document.getElementById(id);if(element)element.textContent=value}if(document.querySelector('.student-app'))loadQuestionTypeExamples()}
 function login(){app.innerHTML=`<main class="login-screen"><div class="login-left"><div class="brand"><span class="brand-mark">${icons.spark}</span> 질문의 발견</div><div class="login-copy"><span class="eyebrow">CONCEPT-BASED INQUIRY</span><h1>좋은 질문은<br><em>깊은 배움</em>의 시작입니다.</h1><p>질문을 탐구 가능한 개념적 질문으로 발전시키며<br>생각의 깊이를 넓혀 보세요.</p><div class="orbit"><div class="orbit-ring"></div><div class="orbit-core">?</div><span class="orbit-chip chip-a">관계 찾기</span><span class="orbit-chip chip-b">의미 탐구</span><span class="orbit-chip chip-c">생각 확장</span></div></div><div class="login-foot">개념 기반 탐구 학습 · 질문 분석과 피드백</div></div><section class="login-right"><div class="login-card"><div class="mobile-brand"><span class="brand-mark">✦</span> 질문의 발견</div><span class="eyebrow">WELCOME, LEARNER</span><h2>배움의 여정을 시작해요</h2><p class="muted">학교 계정으로 로그인하고 질문을 남겨 보세요.</p><button class="google-btn" id="googleLogin"><span class="google-g">G</span> Google 계정으로 계속하기 <span class="btn-arrow">↗</span></button><div class="secure-note"><span>◉</span> 로그인 정보는 수업 활동 기록에 사용됩니다.</div><div class="divider"><span>또는</span></div><button id="demoLogin" class="demo-btn">학생으로 로그인 <span>→</span></button><div class="teacher-access"><div><b>선생님이신가요?</b><small>수업과 학생 질문을 관리해 보세요.</small></div><button id="teacherOpen">교사용 대시보드 <span>↗</span></button></div><div class="login-legal">계속하면 학교 수업 활동 기록에 동의한 것으로 간주됩니다.</div></div></section></main>`
 async function authenticate(requireTeacher=false){try{const {googleSignIn,isTeacherAccount}=await import('./firebase-client.js');const account=await googleSignIn();const isTeacher=await isTeacherAccount(account.email);if(requireTeacher&&!isTeacher)alert('이 계정은 학생으로 로그인됩니다.');if(!isTeacher){let profile=JSON.parse(localStorage.getItem('studentProfile:'+account.uid)||'null');if(!profile){const name=prompt('학생 이름을 입력해 주세요.',account.displayName||'학생');const number=prompt('학번을 입력해 주세요.');profile={name:name?.trim()||account.displayName||'학생',number:number?.trim()||account.uid.slice(0,6)};localStorage.setItem('studentProfile:'+account.uid,JSON.stringify(profile))}user={uid:account.uid,email:account.email,...profile}}else user={uid:account.uid,email:account.email,name:account.displayName||'교사',number:'교사'};await connectFirestore(user);if(isTeacher)teacher();else enterStudent()}catch(error){console.error(error);alert(error.message||'Google 로그인에 실패했습니다. Firebase 설정과 Authentication 설정을 확인해 주세요.')}}document.querySelector('#googleLogin').onclick=()=>authenticate();document.querySelector('#demoLogin').onclick=()=>authenticate();document.querySelector('#teacherOpen').onclick=()=>authenticate(true)}
 function enterStudent(){const known=students.find(s=>s.uid===user.uid);if(known)Object.assign(user,known);else{const profile=JSON.parse(localStorage.getItem('studentProfile:'+user.uid)||'{}');user.name=profile.name||user.name;user.number=profile.number||user.number}student()}
@@ -21,9 +21,9 @@ function saveDraft(value,key){let arr=read(),s=arr.find(x=>x.uid===user.uid);if(
 function classify(q){const debate=/옳|해야|공정|정당|누구에게|바람직|이로운|선택|가치/.test(q),concept=/어떻게|왜|영향|관계|변화|원리|의미|방식|전환|차이/.test(q),fact=/무엇|누구|언제|어디|몇|뜻|란|종류/.test(q);return debate?'논쟁적 질문':concept?'개념적 질문':fact?'사실적 질문':'개념적 질문'}
 function enhanceQuestionTypeCards(){
   const details=[
-    {title:'사실적 질문',description:'단원에서 배우는 개념이나 구체적인 예를 묻는 질문입니다. 자료나 학습한 내용에서 답을 확인할 수 있습니다.',example:'예: 기후 변화란 무엇인가요?'},
-    {title:'개념적 질문',description:'배운 사실을 이해하고 추론해 개념 사이의 연결을 찾는 질문입니다. 다른 사례에도 적용해 생각을 전이할 수 있습니다.',example:'예: 기후 변화는 생태계와 사람들의 생활을 어떻게 바꾸나요?'},
-    {title:'논쟁적 질문',description:'논란의 여지가 있고 하나로 정해진 답이 없는 문제를 다룹니다. 근거를 비교하고 대화하며 비판적으로 생각하도록 돕습니다.',example:'예: 기후 변화 대응을 위해 개인의 편의보다 공동체의 규칙을 우선해야 할까요?'},
+    {title:'사실적 질문',description:'단원에서 배우는 개념이나 구체적인 예를 묻는 질문입니다. 자료나 학습한 내용에서 답을 확인할 수 있습니다.',example:'수업 내용에 맞는 질문 예시를 불러오는 중…'},
+    {title:'개념적 질문',description:'배운 사실을 이해하고 추론해 개념 사이의 연결을 찾는 질문입니다. 다른 사례에도 적용해 생각을 넓혀 봅니다.',example:'수업 내용에 맞는 질문 예시를 불러오는 중…'},
+    {title:'논쟁적 질문',description:'답이 하나로 정해지지 않은 문제를 다룹니다. 근거를 비교하고 대화하며 더 깊이 생각하도록 돕습니다.',example:'수업 내용에 맞는 질문 예시를 불러오는 중…'},
   ]
   document.querySelectorAll('.type-cards article').forEach((card,index)=>{
     const detail=details[index]
@@ -40,6 +40,35 @@ function enhanceQuestionTypeCards(){
     status.setAttribute('aria-live','polite')
     document.querySelector('.type-cards')?.after(status)
   }
+  if(questionExamples)renderQuestionTypeExamples(questionExamples)
+  else loadQuestionTypeExamples()
+}
+function renderQuestionTypeExamples(examples){
+  const values=[examples.factual,examples.conceptual,examples.debatable]
+  document.querySelectorAll('.type-cards article small').forEach((element,index)=>{
+    element.textContent=values[index]||'이 질문 유형이 이 단원에 꼭 필요한지 살펴보세요.'
+  })
+}
+async function loadQuestionTypeExamples(){
+  const fields=['subject','unit','achievement','concept','idea','essential']
+  const curriculum=Object.fromEntries(fields.map(key=>[key,criteria[key]||'']))
+  const key=JSON.stringify(curriculum)
+  if(!curriculum.subject&&!curriculum.unit&&!curriculum.achievement)return
+  if(questionExamples&&questionExamplesKey===key){renderQuestionTypeExamples(questionExamples);return}
+  if(questionExamplesPending===key)return
+  questionExamplesPending=key
+  try{
+    const response=await apiFetch('/api/question-examples',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({curriculum})})
+    const data=await readApiResponse(response)
+    if(!response.ok)throw new Error(data.error||'질문 예시를 불러오지 못했습니다.')
+    if(JSON.stringify(Object.fromEntries(fields.map(field=>[field,criteria[field]||''])))!==key)return
+    questionExamples=data.examples||null;questionExamplesKey=key
+    if(questionExamples)renderQuestionTypeExamples(questionExamples)
+  }catch(error){
+    const status=document.querySelector('#typeMatchStatus')
+    if(status)status.textContent='과목별 질문 예시를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'
+    console.warn('Question examples unavailable',error)
+  }finally{if(questionExamplesPending===key)questionExamplesPending=null}
 }
 function highlightQuestionType(type){
   const cards=[...document.querySelectorAll('.type-cards article')]
@@ -114,6 +143,51 @@ async function connectFirestore(currentUser){
     }
     cloudUnsub=()=>unsubs.forEach(unsubscribe=>unsubscribe())
   }catch(error){cloudState='error';console.warn('Firestore connection unavailable',error)}
+}function renderAnalysisFeedback(panel,data,revision){
+  const make=(tag,className,text)=>{const element=document.createElement(tag);if(className)element.className=className;if(text)element.textContent=text;return element}
+  const content=make('div','feedback-content')
+  const header=make('div','feedback-head'),titleGroup=make('div',''),tag=make('span','step-tag','STEP 03 · AI QUESTION REVIEW')
+  titleGroup.append(tag,make('h2','',revision?'수정 질문 분석 결과':'질문 분석 결과'))
+  header.append(titleGroup,make('span','ai-badge','✦ 질문 분석'))
+  const row=make('div','review-row'),typeResult=make('div','type-result'),scoreResult=make('div','depth-result')
+  typeResult.append(make('small','','질문 유형'),make('b','type-pill '+(data.type==='사실적 질문'?'fact-pill':data.type==='논쟁적 질문'?'debate-pill':'concept-pill'),data.type||'분석 중'))
+  const scoreLine=make('div','score-value-line')
+  scoreLine.append(make('b','',String(data.score??'—')),make('small','',' / 100'))
+  const meter=make('div','meter'),fill=make('span','')
+  fill.style.width=Math.max(0,Math.min(100,Number(data.score)||0))+'%';meter.append(fill);scoreResult.append(scoreLine,meter)
+  row.append(typeResult,scoreResult);content.append(header,row)
+  const addSection=(heading,text,className='feedback-section')=>{
+    if(!String(text||'').trim())return
+    const section=make('section',className),title=make('h3','',heading),body=make('p','',String(text).trim())
+    section.append(title,body);content.append(section);return section
+  }
+  addSection('AI 분석 평',data.assessment||'질문의 강점과 더 살펴볼 점을 확인했어요.')
+  addSection('탐구를 위한 피드백',data.feedback||'수업에서 배운 내용과 질문을 연결해 더 알아보세요.')
+  const backgroundSection=addSection('관련 사실과 배경',data.background||'입력된 수업 내용과 연결되는 사실과 배경을 확인해 보세요.')
+  if(backgroundSection&&Array.isArray(data.sources)&&data.sources.length){
+    const sourceList=make('ul','web-sources')
+    data.sources.slice(0,5).forEach(source=>{
+      try{
+        const url=new URL(source.url)
+        if(!['https:','http:'].includes(url.protocol))return
+        const item=make('li',''),link=make('a','',String(source.title||url.hostname))
+        link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';item.append(link);sourceList.append(item)
+      }catch{}
+    })
+    if(sourceList.childElementCount){sourceList.setAttribute('aria-label','참고 출처');backgroundSection.append(sourceList)}
+  }
+  if(Array.isArray(data.suggestions)&&data.suggestions.length){
+    const section=make('section','design-suggestions'),title=make('h3','','구상 제안');section.append(title)
+    data.suggestions.slice(0,3).forEach((suggestion,index)=>{
+      const card=make('article','design-suggestion-card'),focus=make('h4','',String(suggestion.focus||'탐구 방향 '+(index+1)))
+      card.append(focus)
+      if(suggestion.connection)card.append(make('p','suggestion-connection',String(suggestion.connection)))
+      if(suggestion.question)card.append(make('blockquote','',String(suggestion.question)))
+      section.append(card)
+    })
+    content.append(section)
+  }
+  panel.replaceChildren(content)
 }async function analyzeWithApi(q,revision){
   const panel=revision?document.querySelector('#secondFeedback'):document.querySelector('#feedbackPanel')
   const button=document.querySelector(revision?'#submitRevision':'#analyze')
@@ -125,33 +199,11 @@ async function connectFirestore(currentUser){
     const response=await apiFetch('/api/analyze',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({question:q,curriculum})})
     const data=await readApiResponse(response)
     if(!response.ok)throw new Error(data.error||'AI 분석 요청에 실패했습니다.')
-    const esc=value=>{const el=document.createElement('span');el.textContent=value||'';return el.innerHTML}
-    const type=esc(data.type),score=data.score,advice=esc(data.feedback||''),background=esc(data.background||'')
+    const type=String(data.type||''),score=Number(data.score)
+    if(!Number.isFinite(score)||score<0||score>100)throw new Error('점수를 계산하지 못했습니다. 질문 분석을 다시 시도해 주세요.')
+    data.score=Math.round(score)
     highlightQuestionType(data.type)
-    panel.innerHTML='<div class="feedback-content"><div class="feedback-head"><div><span class="step-tag">STEP 03 · AI QUESTION REVIEW</span><h2>'+(revision?'수정한 질문의 분석 결과':'질문 분석이 완료되었어요')+'</h2></div><span class="ai-badge">✦ 교육과정 연계 분석</span></div><div class="review-row"><div class="type-result"><small>질문 유형</small><b class="type-pill '+(type.includes('사실')?'fact-pill':type.includes('논쟁')?'debate-pill':'concept-pill')+'">'+type+'</b></div><div class="depth-result"><div><small>단원 연계 깊이</small><b>'+score+'<small> / 100</small></b></div><div class="meter"><span style="width:'+score+'%"></span></div><small class="score-note">저장된 과목·단원·성취기준을 기준으로 평가했어요.</small></div></div><div class="feedback-note"><div class="note-title"><span>✧</span> 단원 및 성취기준에 따른 제안</div><p>'+advice+'</p><div class="context-note"><b>교육과정 및 자료 근거</b><span>'+background+'</span></div></div></div>'
-    const details=document.createElement('details')
-    details.className='score-details'
-    const summary=document.createElement('summary')
-    summary.textContent='점수 세부 기준 보기'
-    details.append(summary)
-    const dimensions=[
-      ['핵심 아이디어 연결',data.scoreBreakdown?.coreIdeaAlignment,35],
-      ['핵심 질문 기여',data.scoreBreakdown?.essentialQuestionAlignment,35],
-      ['성취기준·핵심 개념 정합성',data.scoreBreakdown?.curriculumAlignment,20],
-      ['탐구 단계 적절성',data.scoreBreakdown?.inquiryProgression,10],
-    ]
-    const dimensionList=document.createElement('ul')
-    dimensions.forEach(([label,value,weight])=>{
-      const item=document.createElement('li'),name=document.createElement('span'),scoreLabel=document.createElement('b')
-      name.textContent=label+' ('+weight+'%)'
-      scoreLabel.textContent=Number.isFinite(Number(value))?Math.round(Number(value))+' / 100':'— / 100'
-      item.append(name,scoreLabel);dimensionList.append(item)
-    })
-    details.append(dimensionList)
-    const formula=document.createElement('small')
-    formula.textContent='종합 점수 = 아이디어 35% + 핵심 질문 35% + 교육과정 20% + 탐구 단계 10%'
-    details.append(formula)
-    document.querySelector('.depth-result')?.append(details)
+    renderAnalysisFeedback(panel,data,revision)
     let arr=read(),record=arr.find(item=>item.uid===user.uid)
     if(!record){record={id:user.uid,uid:user.uid,name:user.name,number:user.number,email:user.email};arr.unshift(record)}
     if(revision){record.revised=q;record.score2=score;record.type2=type;record.status='수정 완료'}else{record.initial=q;record.score=score;record.type=type;record.status='탐구 중'}
