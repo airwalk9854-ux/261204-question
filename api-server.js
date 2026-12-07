@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { applicationDefault, getApp, getApps, initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
+import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 try {
@@ -15,7 +16,7 @@ try {
 
 const port = Number(process.env.API_PORT || 8787)
 const projectId = process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID
-const teacherEmails = new Set((process.env.VITE_TEACHER_EMAILS || 'airwalk9854@gmail.com').split(',').map(email => email.trim().toLowerCase()).filter(Boolean))
+const bootstrapTeacherEmail = 'airwalk9854@gmail.com'
 const statePath = root + '.openai-vector-store.json'
 const loadState = () => { try { return JSON.parse(readFileSync(statePath, 'utf8')) } catch { return { vectorStoreId: process.env.OPENAI_VECTOR_STORE_ID || '', documents: [] } } }
 const state = loadState()
@@ -33,7 +34,12 @@ async function authenticate(req, res, teacherOnly = false) {
   try {
     const adminApp = getApps().length ? getApp() : initializeApp({ credential: applicationDefault(), ...(projectId ? { projectId } : {}) })
     const user = await getAuth(adminApp).verifyIdToken(token)
-    if (teacherOnly && !teacherEmails.has(user.email?.toLowerCase())) {
+    let isTeacher = user.email?.toLowerCase() === bootstrapTeacherEmail
+    if (teacherOnly && !isTeacher) {
+      const roster = await getAdminFirestore(adminApp).doc('classroomSettings/teachers').get()
+      isTeacher = roster.exists && (roster.data().emails || []).includes(user.email?.toLowerCase())
+    }
+    if (teacherOnly && !isTeacher) {
       send(res, 403, { error: '교사 계정만 사용할 수 있습니다.' })
       return null
     }
@@ -48,6 +54,7 @@ async function authenticate(req, res, teacherOnly = false) {
 async function openai(path, options = {}) {
   const response = await fetch('https://api.openai.com/v1' + path, {
     ...options,
+    signal: options.signal || AbortSignal.timeout(60_000),
     headers: { authorization: 'Bearer ' + process.env.OPENAI_API_KEY, ...(options.headers || {}) },
   })
   const data = await response.json()

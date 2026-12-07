@@ -4,11 +4,26 @@ import { getFirestore, collection, doc, getDoc, onSnapshot, setDoc } from 'fireb
 import { getStorage, ref, uploadBytes, deleteObject } from 'firebase/storage'
 import { firebaseConfig } from './firebase-config.js'
 
-export const TEACHER_EMAILS = (import.meta.env.VITE_TEACHER_EMAILS || 'airwalk9854@gmail.com')
-  .split(',')
-  .map((email) => email.trim().toLowerCase())
-  .filter(Boolean)
-export const isTeacherEmail = (email) => TEACHER_EMAILS.includes(email?.toLowerCase())
+export const BOOTSTRAP_TEACHER_EMAIL = 'airwalk9854@gmail.com'
+let teacherEmails = [BOOTSTRAP_TEACHER_EMAIL]
+
+export function setTeacherEmails(emails = []) {
+  teacherEmails = [...new Set([BOOTSTRAP_TEACHER_EMAIL, ...emails.map((email) => email.trim().toLowerCase())])]
+}
+
+export const getTeacherEmails = () => [...teacherEmails]
+
+export const isTeacherEmail = (email) => teacherEmails.includes(email?.trim().toLowerCase())
+
+export async function isTeacherAccount(email) {
+  const normalized = email?.trim().toLowerCase()
+  if (normalized === BOOTSTRAP_TEACHER_EMAIL) return true
+  const { db } = firebaseServices()
+  const snapshot = await getDoc(doc(db, 'classroomSettings', 'teachers'))
+  const emails = snapshot.exists() ? snapshot.data().emails || [] : []
+  setTeacherEmails(emails)
+  return isTeacherEmail(normalized)
+}
 
 let app
 let auth

@@ -6,9 +6,10 @@ service firebase.storage {
     }
 
     function isTeacher() {
-      return signedIn() && request.auth.token.email in [
-        'airwalk9854@gmail.com'
-      ];
+      return signedIn() && (request.auth.token.email == 'airwalk9854@gmail.com'
+        || (request.auth.token.email != null
+          && firestore.exists(/databases/(default)/documents/classroomSettings/teachers)
+          && request.auth.token.email in firestore.get(/databases/(default)/documents/classroomSettings/teachers).data.emails));
     }
 
     match /materials/{fileName} {

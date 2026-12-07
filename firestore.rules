@@ -5,10 +5,15 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isBootstrapAdmin() {
+      return signedIn() && request.auth.token.email == 'airwalk9854@gmail.com';
+    }
+
     function isTeacher() {
-      return signedIn() && request.auth.token.email in [
-        'airwalk9854@gmail.com'
-      ];
+      return isBootstrapAdmin() || (signedIn()
+        && request.auth.token.email != null
+        && exists(/databases/$(database)/documents/classroomSettings/teachers)
+        && request.auth.token.email in get(/databases/$(database)/documents/classroomSettings/teachers).data.emails);
     }
 
     match /classroomStudents/{uid} {
@@ -19,9 +24,14 @@ service cloud.firestore {
       allow delete: if isTeacher();
     }
 
+    match /classroomSettings/teachers {
+      allow read: if signedIn();
+      allow create, update, delete: if isBootstrapAdmin();
+    }
+
     match /classroomSettings/{settingId} {
       allow read: if signedIn();
-      allow create, update, delete: if isTeacher();
+      allow create, update, delete: if settingId != 'teachers' && isTeacher();
     }
 
     match /classes/{classId}/{document=**} {
