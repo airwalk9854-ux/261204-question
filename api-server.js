@@ -1,6 +1,8 @@
 import http from 'node:http'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { applicationDefault, getApp, getApps, initializeApp } from 'firebase-admin/app'
+import { getAuth } from 'firebase-admin/auth'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 try {
@@ -12,12 +14,35 @@ try {
 } catch {}
 
 const port = Number(process.env.API_PORT || 8787)
+const projectId = process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID
+const teacherEmails = new Set((process.env.VITE_TEACHER_EMAILS || 'airwalk9854@gmail.com').split(',').map(email => email.trim().toLowerCase()).filter(Boolean))
 const statePath = root + '.openai-vector-store.json'
 const loadState = () => { try { return JSON.parse(readFileSync(statePath, 'utf8')) } catch { return { vectorStoreId: process.env.OPENAI_VECTOR_STORE_ID || '', documents: [] } } }
 const state = loadState()
 const send = (res, status, data) => {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
   res.end(JSON.stringify(data))
+}
+
+async function authenticate(req, res, teacherOnly = false) {
+  const token = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1]
+  if (!token) {
+    send(res, 401, { error: 'Google 로그인이 필요합니다.' })
+    return null
+  }
+  try {
+    const adminApp = getApps().length ? getApp() : initializeApp({ credential: applicationDefault(), ...(projectId ? { projectId } : {}) })
+    const user = await getAuth(adminApp).verifyIdToken(token)
+    if (teacherOnly && !teacherEmails.has(user.email?.toLowerCase())) {
+      send(res, 403, { error: '교사 계정만 사용할 수 있습니다.' })
+      return null
+    }
+    return user
+  } catch (error) {
+    console.error('Firebase token verification failed:', error.message)
+    send(res, 401, { error: '로그인 확인에 실패했습니다. 다시 로그인해 주세요.' })
+    return null
+  }
 }
 
 async function openai(path, options = {}) {
@@ -66,16 +91,19 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { ok: true, configured: Boolean(process.env.OPENAI_API_KEY) })
   }
   if (req.method === 'GET' && req.url === '/api/library') {
+    if (!await authenticate(req, res, true)) return
     return send(res, 200, { documents: state.documents, searchReady: Boolean(state.vectorStoreId) })
   }
   const deleteDocument = req.url?.match(/^\/api\/library\/([^/]+)$/)
   if (req.method === 'DELETE' && deleteDocument) {
     try {
+      if (!await authenticate(req, res, true)) return
       const fileId = decodeURIComponent(deleteDocument[1])
+      const document = state.documents.find(item => item.id === fileId)
       if (state.vectorStoreId) await openai('/vector_stores/' + state.vectorStoreId + '/files/' + fileId, { method: 'DELETE' })
       state.documents = state.documents.filter(item => item.id !== fileId)
       writeFileSync(statePath, JSON.stringify(state, null, 2))
-      return send(res, 200, { ok: true })
+      return send(res, 200, { ok: true, storagePath: document?.storagePath || '' })
     } catch (error) {
       return send(res, 502, { error: error.message })
     }
@@ -84,6 +112,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'POST' && req.url === '/api/library/upload') {
     try {
+      if (!await authenticate(req, res, true)) return
       const chunks = []
       let size = 0
       for await (const chunk of req) {
@@ -93,6 +122,8 @@ const server = http.createServer(async (req, res) => {
       }
       const bytes = Buffer.concat(chunks)
       const name = decodeURIComponent(req.headers['x-file-name'] || '수업자료.txt')
+      const storagePath = String(req.headers['x-storage-path'] || '')
+      if (!storagePath.startsWith('materials/')) return send(res, 400, { error: 'Firebase Storage에 먼저 자료를 업로드해 주세요.' })
       if (!/\.(pdf|docx|txt|md)$/i.test(name)) return send(res, 415, { error: 'PDF, DOCX, TXT, MD 파일만 지원합니다.' })
       const storeId = await ensureVectorStore()
       const form = new FormData()
@@ -104,7 +135,7 @@ const server = http.createServer(async (req, res) => {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ file_id: uploaded.id }),
       })
-      const doc = { id: uploaded.id, name, status: attached.status || 'in_progress', createdAt: Date.now() }
+      const doc = { id: uploaded.id, name, storagePath, status: attached.status || 'in_progress', createdAt: Date.now() }
       state.documents = [doc, ...state.documents.filter(item => item.id !== doc.id)]
       writeFileSync(statePath, JSON.stringify(state, null, 2))
       return send(res, 200, { document: doc, searchReady: true })
@@ -126,6 +157,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'POST' && req.url === '/api/curriculum/coach') {
     try {
+      if (!await authenticate(req, res, true)) return
       const { curriculum = {}, mode = 'review' } = JSON.parse(bodyText || '{}')
       const text = await respond(
         '다음 2022 개정 교육과정 및 수업 설계를 검토하세요.\n성취기준: ' + (curriculum.achievement || '미입력') + '\n핵심 개념: ' + (curriculum.concept || '미입력') + '\n핵심 아이디어: ' + (curriculum.idea || '미입력') + '\n핵심 질문: ' + (curriculum.essential || '미입력') + '\n요청 모드: ' + mode,
@@ -141,6 +173,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'POST' && req.url === '/api/library/analyze') {
     try {
+      if (!await authenticate(req, res)) return
       const { question } = JSON.parse(bodyText || '{}')
       if (!state.vectorStoreId) return send(res, 409, { error: '먼저 자료 라이브러리에 수업 문서를 등록해 주세요.' })
       const text = await respond(
@@ -156,6 +189,7 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method !== 'POST' || req.url !== '/api/analyze') return send(res, 404, { error: '요청 경로를 찾을 수 없습니다.' })
+  if (!await authenticate(req, res)) return
   if (!process.env.OPENAI_API_KEY) return send(res, 503, { error: '서버에 OPENAI_API_KEY를 설정해 주세요.' })
 
   try {

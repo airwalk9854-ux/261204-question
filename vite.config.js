@@ -7,8 +7,6 @@ export default defineConfig({
       '/api': 'http://127.0.0.1:8787',
     },
   },
-  devtools: {
-    // Remove this `apply` property to enable devtools for build as well
-    apply: 'serve',
-  },
+  // This project doesn't use the Vite DevTools UI; keep its auth prompt out of the app.
+  devtools: false,
 })

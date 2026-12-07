@@ -5,21 +5,18 @@ service firebase.storage {
       return request.auth != null;
     }
 
-    function member(classId) {
-      return signedIn() && firestore.exists(/databases/(default)/documents/classes/$(classId)/members/$(request.auth.uid));
+    function isTeacher() {
+      return signedIn() && request.auth.token.email in [
+        'airwalk9854@gmail.com'
+      ];
     }
 
-    function teacher(classId) {
-      return member(classId)
-        && firestore.get(/databases/(default)/documents/classes/$(classId)/members/$(request.auth.uid)).data.role == 'teacher';
-    }
-
-    match /classes/{classId}/materials/{fileName} {
-      allow read: if member(classId);
-      allow create, update: if teacher(classId)
+    match /materials/{fileName} {
+      allow read: if signedIn();
+      allow create, update: if isTeacher()
         && request.resource.size < 20 * 1024 * 1024
-        && request.resource.contentType.matches('application/pdf|text/plain|application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-      allow delete: if teacher(classId);
+        && request.resource.contentType.matches('application/pdf|text/plain|text/markdown|application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+      allow delete: if isTeacher();
     }
   }
 }

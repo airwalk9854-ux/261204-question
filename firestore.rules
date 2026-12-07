@@ -5,43 +5,22 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function member(classId) {
-      return signedIn() && exists(/databases/$(database)/documents/classes/$(classId)/members/$(request.auth.uid));
+    function isTeacher() {
+      return signedIn() && request.auth.token.email in [
+        'airwalk9854@gmail.com'
+      ];
     }
 
-    function teacher(classId) {
-      return member(classId)
-        && get(/databases/$(database)/documents/classes/$(classId)/members/$(request.auth.uid)).data.role == 'teacher';
+    match /classroomStudents/{uid} {
+      // The designated teacher can monitor the class. Students can only access their own document.
+      allow read: if isTeacher() || (signedIn() && request.auth.uid == uid);
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.uid == request.auth.uid;
+      allow delete: if isTeacher();
     }
 
-    match /classes/{classId} {
-      allow read: if member(classId);
-      allow write: if false;
-
-      match /members/{uid} {
-        allow read: if signedIn() && (request.auth.uid == uid || teacher(classId));
-        // Create teacher/member documents from the Firebase Console initially.
-        allow create, update, delete: if false;
-      }
-
-      match /students/{uid} {
-        allow read: if signedIn() && (request.auth.uid == uid || teacher(classId));
-        allow create, update: if signedIn() && request.auth.uid == uid
-          && request.resource.data.uid == request.auth.uid;
-        allow delete: if teacher(classId);
-
-        match /events/{eventId} {
-          allow read: if signedIn() && (request.auth.uid == uid || teacher(classId));
-          allow create: if signedIn() && request.auth.uid == uid
-            && request.resource.data.uid == request.auth.uid;
-          allow update, delete: if teacher(classId);
-        }
-      }
-
-      match /materials/{materialId} {
-        allow read: if member(classId);
-        allow create, update, delete: if teacher(classId);
-      }
+    match /classes/{classId}/{document=**} {
+      allow read, write: if false;
     }
   }
 }

@@ -15,6 +15,7 @@ dist-ssr
 .env.*
 !.env.example
 .openai-vector-store.json
+*-firebase-adminsdk-*.json
 
 # Editor directories and files
 .vscode/*
