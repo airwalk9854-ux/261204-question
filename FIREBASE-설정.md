@@ -58,4 +58,4 @@ GOOGLE_APPLICATION_CREDENTIALS=C:/secure/firebase-admin-key.json
 npm.cmd run dev
 ```
 
-지원 파일은 PDF, DOCX, TXT, MD이며 최대 20MB입니다. 업로드는 Firebase Storage 원본 저장과 OpenAI 검색 색인을 모두 수행합니다. 앱을 배포할 때는 API 서버도 외부에서 접근할 수 있는 서버 환경에 배포하고, 서비스 계정 키와 OpenAI 키를 서버 비밀 설정에 보관해야 합니다.
+지원 파일은 PDF, DOCX, TXT, MD이며 파일당 최대 35MB입니다. 업로드는 Firebase Storage 원본 저장과 OpenAI 검색 색인을 모두 수행합니다. 앱을 배포할 때는 API 서버도 외부에서 접근할 수 있는 서버 환경에 배포하고, 서비스 계정 키와 OpenAI 키를 서버 비밀 설정에 보관해야 합니다.

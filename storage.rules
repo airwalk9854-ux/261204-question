@@ -15,7 +15,7 @@ service firebase.storage {
     match /materials/{fileName} {
       allow read: if signedIn();
       allow create, update: if isTeacher()
-        && request.resource.size < 20 * 1024 * 1024
+        && request.resource.size <= 35 * 1024 * 1024
         && request.resource.contentType.matches('application/pdf|text/plain|text/markdown|application/vnd.openxmlformats-officedocument.wordprocessingml.document');
       allow delete: if isTeacher();
     }

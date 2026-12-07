@@ -17,6 +17,25 @@ try {
 const port = Number(process.env.API_PORT || 8787)
 const projectId = process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID
 const bootstrapTeacherEmail = 'airwalk9854@gmail.com'
+const scoringGuidelines = [
+  '다음 네 항목을 서로 구분해 각각 0~100의 정수로 평가하세요.',
+  '핵심 아이디어와의 연결(35%): 질문이 단원의 여러 사실을 넘어 학습으로 이해할 일반적인 생각·관계·원리를 얼마나 직접 다루는지 평가합니다.',
+  '핵심 질문에 대한 기여(35%): 질문이 수업의 가장 중요한 궁금증을 푸는 데 얼마나 도움이 되는지 평가합니다. 사실 확인 질문이라도 핵심 질문에 답하기 위해 필요한 사실을 확인하는 출발점이면 낮게 깎지 마세요.',
+  '성취기준·핵심 개념과의 정합성(20%): 입력된 과목, 단원, 성취기준, 핵심 개념과 실제로 맞닿는 정도를 평가합니다. 입력되지 않은 교육과정 내용을 상상해 채점하지 마세요.',
+  '탐구 단계의 적절성(10%): 질문이 현재 단계에서 사실 확인, 사실을 연결한 개념적 추론, 근거를 비교하는 논쟁적 탐구 중 어느 단계에 적절한지 평가합니다. 모든 질문이 논쟁적일 필요는 없으며 학습 순서상 필요한 사실 질문과 개념 질문은 적절한 단계로 인정합니다.',
+  '점수 구간은 0~20 거의 연결되지 않음, 21~40 연결이 약함, 41~60 일부 연결되나 핵심이 불분명함, 61~80 연결이 분명함, 81~100 핵심을 직접적이고 깊이 있게 탐구함으로 일관되게 적용하세요.',
+  '응답에는 네 항목 점수와 가중치를 별도로 설명하지 말고, JSON의 네 점수 필드에 숫자만 넣으세요. assessment와 feedback의 평가 내용은 종합점수와 모순되지 않게 쓰세요.',
+].join('\n')
+const analysisDepthGuidelines = [
+  '웹 검색은 사용하지 않되, 모델이 이미 알고 있는 신뢰도 높은 배경지식을 적극 활용하세요. 교육과정 입력과 등록된 수업 자료는 설명의 초점을 맞추고 내용을 보충하는 데 사용하며, 그것만으로 답변을 제한하지 마세요.',
+  '학생 질문에 구체적인 사실이나 사례가 부족하면 먼저 File Search로 검색된 등록 수업 자료에서 관련 사실을 찾아 assessment와 feedback의 근거로 활용하세요. 자료의 구체적인 인물·사건·개념·사례를 언급하고, 그 사실이 질문 및 핵심 개념·핵심 아이디어와 어떻게 연결되는지 설명하세요. 검색 자료에 관련 내용이 없을 때는 모델의 배경지식을 활용하되 자료에 있는 사실인 것처럼 표현하지 마세요.',
+  'assessment는 학생 질문에 실제로 담긴 구체적 사실이나 관점을 1~3개 짚으며 시작하세요. 질문에 구체적 사실이 없다면 학생이 이미 알고 있다고 칭찬하지 말고, 자료에서 찾은 관련 사실을 별도로 제시해 질문과 연결할 수 있는 점을 평가하세요. 논리 연결·구체성·탐구 단계 중 보완할 점도 하나 이상 구체적으로 말하세요.',
+  'feedback은 assessment를 되풀이하지 말고, 학생이 짚은 사실 또는 등록 자료에서 찾은 사실을 핵심 개념에서 핵심 아이디어로 이어지는 생각의 흐름으로 풀어 주세요. 먼저 시도의 가치를 인정하고, 그 연결이 단원의 큰 이해에 왜 중요한지 쉽게 설명한 뒤, 다음에 살펴볼 세력·사건·원인과 결과·관점·원리 등 구체적 탐구 방향을 제안하세요. 학생이 답을 직접 찾도록 질문이나 비교 관점을 제시하고 완성된 답을 대신 쓰지 마세요.',
+  '두 문장 모두 실제 입력된 과목·단원·성취기준·핵심 개념·핵심 아이디어·핵심 질문을 우선 반영하세요. 입력이 있으면 그 핵심 개념의 표현을 정확히 활용하고, 교사용 전문 용어는 중학생이 이해할 쉬운 말로 풀어 주세요. 두루뭉술한 칭찬(예: 잘했어요, 좋은 질문이에요)만 쓰지 마세요.',
+  'background에는 단원과 직접 연결되는 구체적인 사실 4~6가지를 충분한 문장으로 설명하세요. 역사라면 주요 인물·집단, 시기·사건, 당시 제도나 상황, 변화의 원인과 결과를 연결하세요. 다른 교과라면 관련 원리·과정·핵심 용어와 구체적인 사례를 연결하세요.',
+  'feedback은 학생 질문의 어느 부분이 수업 내용과 연결되는지 짚고, 다음에 확인하거나 비교·추론할 구체적인 내용까지 안내하세요. suggestions의 focus도 막연한 표현 대신 인물·사건·원리·사례 등 실제로 살펴볼 대상을 제시하세요.',
+  '일반적인 칭찬이나 단원 소개만 반복하지 말고 질문을 이해하는 데 도움이 되는 사실과 맥락을 설명하세요. 사실을 지어내지 말고 세부 내용이 불확실하면 그 부분만 불확실하다고 밝혀, 나머지 알려진 내용은 충실히 설명하세요.',
+].join('\n')
 const statePath = root + '.openai-vector-store.json'
 const loadState = () => { try { return JSON.parse(readFileSync(statePath, 'utf8')) } catch { return { vectorStoreId: process.env.OPENAI_VECTOR_STORE_ID || '', documents: [] } } }
 const state = loadState()
@@ -82,11 +101,16 @@ async function ensureVectorStore() {
   return state.vectorStoreId
 }
 
-async function respond(input, instructions, { searchFiles = false, webSearch = false, returnSources = false, maxOutputTokens = 1000 } = {}) {
+async function respond(input, instructions, { searchFiles = false, scoreAnalysis = false, maxOutputTokens = 1000 } = {}) {
+  const analysisInstructions = scoreAnalysis
+    ? instructions
+        .replace(/반드시 web_search[\s\S]*?sources로 표시됩니다\./, '웹 검색을 하지 마세요. 모델이 이미 알고 있는 신뢰도 높은 지식과 입력된 교육과정 정보, 등록된 수업 자료를 활용해 관련 사실과 배경을 충분히 설명하세요. 세부 내용이 불확실할 때만 그 부분을 밝혀 주세요.')
+        .replace('웹에서 찾은 관련 사실과 배경', '교육과정 및 등록 수업 자료를 바탕으로 한 관련 사실과 배경')
+    : instructions
   const body = {
     model: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
     input,
-    instructions,
+    instructions: scoreAnalysis ? analysisInstructions + '\n\n분석 내용 지침:\n' + analysisDepthGuidelines + '\n\n채점 기준:\n' + scoringGuidelines : instructions,
     max_output_tokens: maxOutputTokens,
   }
   const tools = []
@@ -94,37 +118,15 @@ async function respond(input, instructions, { searchFiles = false, webSearch = f
     tools.push({ type: 'file_search', vector_store_ids: [state.vectorStoreId], max_num_results: 5 })
     body.include = ['file_search_call.results']
   }
-  if (webSearch) {
-    tools.push({
-      type: 'web_search',
-      search_context_size: 'medium',
-    })
-    body.tool_choice = { type: 'web_search' }
-    body.include = [...(body.include || []), 'web_search_call.action.sources']
-  }
   if (tools.length) body.tools = tools
   const result = await openai('/responses', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(webSearch ? 85_000 : 60_000),
+    signal: AbortSignal.timeout(60_000),
   })
   const outputText = (result.output || []).flatMap(item => item.content || []).filter(item => item.type === 'output_text').map(item => item.text).join('\n')
-  if (!returnSources) return outputText
-  const sources = []
-  for (const item of result.output || []) {
-    for (const content of item.content || []) {
-      for (const annotation of content.annotations || []) {
-        if (annotation.type === 'url_citation' && annotation.url) sources.push({ title: annotation.title || '', url: annotation.url })
-      }
-    }
-    if (item.type === 'web_search_call') {
-      for (const source of item.action?.sources || []) {
-        if (source.url) sources.push({ title: source.title || '', url: source.url })
-      }
-    }
-  }
-  return { text: outputText, sources: [...new Map(sources.map(source => [source.url, source])).values()].slice(0, 6) }
+  return outputText
 }
 
 const server = http.createServer(async (req, res) => {
@@ -158,7 +160,7 @@ const server = http.createServer(async (req, res) => {
       let size = 0
       for await (const chunk of req) {
         size += chunk.length
-        if (size > 20 * 1024 * 1024) return send(res, 413, { error: '파일은 20MB 이하로 등록해 주세요.' })
+        if (size > 35 * 1024 * 1024) return send(res, 413, { error: '파일은 35MB 이하로 등록해 주세요.' })
         chunks.push(chunk)
       }
       const bytes = Buffer.concat(chunks)
@@ -261,9 +263,9 @@ const server = http.createServer(async (req, res) => {
       const response = await respond(
       '학생 질문:\n' + question.trim() + '\n\n수업 맥락:\n과목: ' + (curriculum.subject || '미입력') + '\n단원: ' + (curriculum.unit || '미입력') + '\n성취기준: ' + (curriculum.achievement || '미입력') + '\n핵심 개념: ' + (curriculum.concept || '미입력') + '\n핵심 아이디어: ' + (curriculum.idea || '미입력') + '\n핵심 질문: ' + (curriculum.essential || '미입력'),
       '당신은 중학생에게 질문 피드백을 주는 친절한 교사입니다. 분석 시 입력된 수업 목표와 내용, 점수 기준을 따르되 학생용 문장에서는 성취기준·핵심 개념·핵심 아이디어·핵심 질문 같은 교사용 용어를 쉬운 말로 풀어 쓰세요. assessment에는 질문의 좋은 점과 보완할 점을 평가하고, feedback에는 무엇을 더 살펴보고 어떻게 생각을 발전시킬지 구체적으로 안내하세요. background에는 입력된 과목·단원·성취기준·주요 개념·수업 목표와 직접 연결되는 사실과 배경을 작성하세요. 반드시 web_search로 검색한 공신력 있는 출처를 근거로 삼으세요. 검색은 정부·공공기관(go.kr, gov), 대학·연구기관(ac.kr), 국제기구, 박물관·공공 기록관, 공신력 있는 백과사전 등 신뢰도 높은 출처를 우선하고 위키·개인 블로그·커뮤니티 글은 근거로 쓰지 마세요. 사실은 검색된 출처가 뒷받침하는 범위에서만 쓰고 관련 출처 링크는 응답의 sources로 표시됩니다. 교육과정 및 검색자료와 연결되지 않는 일반 설명을 채워 넣지 말고, 근거가 부족하면 확인이 필요하다고 밝히세요. 역사에서는 시대와 사건의 순서, 인물·집단의 역할, 제도 변화와 결과를, 다른 과목에서는 입력된 교과에 맞는 원리·사례·자료를 설명하세요. suggestions는 2~3개를 제안하세요. 질문이 사실 확인에 머물거나 기초적인 개념 질문이면, 먼저 구체적인 사실을 연결해 더 깊이 추론하는 개념적 질문으로 발전시키는 구상을 제안하세요. 주제에 실제로 서로 다른 근거와 관점이 있어 토론할 수 있다면 논쟁적 질문으로 발전하는 구상도 제안하되 억지로 찬반을 만들지 마세요. 이미 충분히 깊은 질문이면 다음 단계로 확장하거나 관점·근거를 비교하게 하세요. 각 구상에는 focus(살펴볼 구체적 사실이나 관점), connection(수업에서 배울 큰 생각과의 연결), question(학생이 스스로 발전시킬 생각거리 질문)을 넣고 완성 답안을 대신 써 주지 마세요. 질문 유형과 점수는 기존 네 기준으로 평가하고, 학생에게 세부 점수·가중치는 보이지 않게 하세요. 출력은 다음 키를 갖는 한국어 JSON 객체만 반환하세요: {"type":"사실적 질문|개념적 질문|논쟁적 질문","coreIdeaAlignment":0,"essentialQuestionAlignment":0,"curriculumAlignment":0,"inquiryProgression":0,"assessment":"쉬운 말로 쓴 질문 평가","feedback":"구체적인 탐구 안내","background":"웹에서 찾은 관련 사실과 배경","suggestions":[{"focus":"살펴볼 구체적 내용","connection":"배울 큰 생각과의 연결","question":"질문 발전을 위한 생각거리"}]}',
-        { webSearch: true, returnSources: true, maxOutputTokens: 1800 },
+        { searchFiles: true, scoreAnalysis: true, maxOutputTokens: 2400 },
     )
-      const result = parseModelJson(response.text)
+    const result = parseModelJson(response)
     if (!['사실적 질문', '개념적 질문', '논쟁적 질문'].includes(result.type)) throw new Error('AI 응답의 질문 유형이 올바르지 않습니다.')
     const rubricKeys = ['coreIdeaAlignment', 'essentialQuestionAlignment', 'curriculumAlignment', 'inquiryProgression']
     const rubric = Object.fromEntries(rubricKeys.map((key) => {
@@ -284,7 +286,6 @@ const server = http.createServer(async (req, res) => {
         question: String(item.question || ''),
       }))
       : []
-    result.sources = response.sources
     return send(res, 200, result)
   } catch (error) {
     console.error('Question analysis failed:', error.message)
