@@ -102,11 +102,12 @@ async function ensureVectorStore() {
 }
 
 async function respond(input, instructions, { searchFiles = false, scoreAnalysis = false, maxOutputTokens = 1000 } = {}) {
-  const analysisInstructions = scoreAnalysis
+  let analysisInstructions = scoreAnalysis
     ? instructions
-        .replace(/반드시 web_search[\s\S]*?sources로 표시됩니다\./, '웹 검색을 하지 마세요. 모델이 이미 알고 있는 신뢰도 높은 지식과 입력된 교육과정 정보, 등록된 수업 자료를 활용해 관련 사실과 배경을 충분히 설명하세요. 세부 내용이 불확실할 때만 그 부분을 밝혀 주세요.')
-        .replace('웹에서 찾은 관련 사실과 배경', '교육과정 및 등록 수업 자료를 바탕으로 한 관련 사실과 배경')
+      .replace(/반드시 web_search[\s\S]*?sources로 표시됩니다\./, '웹 검색을 하지 마세요. 모델이 이미 알고 있는 신뢰도 높은 지식과 입력된 교육과정 정보, 등록된 수업 자료를 활용해 관련 사실과 배경을 충분히 설명하세요. 세부 내용이 불확실할 때만 그 부분을 밝혀 주세요.')
+      .replace('웹에서 찾은 관련 사실과 배경', '교육과정 및 등록 수업 자료를 바탕으로 한 관련 사실과 배경')
     : instructions
+  if (scoreAnalysis) analysisInstructions += '\n\n구성 제안 문체: suggestions의 question 값은 완성된 질문 문장이 아니라, 질문을 어떤 방향과 내용으로 발전시킬지 설명하는 서술형 제안으로 작성하세요. 의문문이나 물음표를 쓰지 말고, 포함할 구체적 사실·사례·개념의 관계와 학생이 이어서 생각할 탐구 방향을 안내하세요.'
   const body = {
     model: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
     input,
@@ -224,11 +225,13 @@ const server = http.createServer(async (req, res) => {
         { searchFiles: true },
       )
       const examples = JSON.parse(text.trim())
-      return send(res, 200, { examples: {
-        factual: String(examples.factual || ''),
-        conceptual: String(examples.conceptual || ''),
-        debatable: String(examples.debatable || ''),
-      } })
+      return send(res, 200, {
+        examples: {
+          factual: String(examples.factual || ''),
+          conceptual: String(examples.conceptual || ''),
+          debatable: String(examples.debatable || ''),
+        }
+      })
     } catch (error) {
       console.error('Question examples generation failed:', error.message)
       return send(res, 502, { error: '과목별 질문 예시를 만들지 못했습니다. 수업 설정이나 API 연결을 확인해 주세요.' })
@@ -257,13 +260,13 @@ const server = http.createServer(async (req, res) => {
   if (!process.env.OPENAI_API_KEY) return send(res, 503, { error: '서버에 OPENAI_API_KEY를 설정해 주세요.' })
 
   try {
-      const { question, curriculum = {} } = JSON.parse(bodyText || '{}')
+    const { question, curriculum = {} } = JSON.parse(bodyText || '{}')
     if (typeof question !== 'string' || !question.trim()) return send(res, 400, { error: '탐구 질문을 입력해 주세요.' })
 
-      const response = await respond(
+    const response = await respond(
       '학생 질문:\n' + question.trim() + '\n\n수업 맥락:\n과목: ' + (curriculum.subject || '미입력') + '\n단원: ' + (curriculum.unit || '미입력') + '\n성취기준: ' + (curriculum.achievement || '미입력') + '\n핵심 개념: ' + (curriculum.concept || '미입력') + '\n핵심 아이디어: ' + (curriculum.idea || '미입력') + '\n핵심 질문: ' + (curriculum.essential || '미입력'),
-      '당신은 중학생에게 질문 피드백을 주는 친절한 교사입니다. 분석 시 입력된 수업 목표와 내용, 점수 기준을 따르되 학생용 문장에서는 성취기준·핵심 개념·핵심 아이디어·핵심 질문 같은 교사용 용어를 쉬운 말로 풀어 쓰세요. assessment에는 질문의 좋은 점과 보완할 점을 평가하고, feedback에는 무엇을 더 살펴보고 어떻게 생각을 발전시킬지 구체적으로 안내하세요. background에는 입력된 과목·단원·성취기준·주요 개념·수업 목표와 직접 연결되는 사실과 배경을 작성하세요. 반드시 web_search로 검색한 공신력 있는 출처를 근거로 삼으세요. 검색은 정부·공공기관(go.kr, gov), 대학·연구기관(ac.kr), 국제기구, 박물관·공공 기록관, 공신력 있는 백과사전 등 신뢰도 높은 출처를 우선하고 위키·개인 블로그·커뮤니티 글은 근거로 쓰지 마세요. 사실은 검색된 출처가 뒷받침하는 범위에서만 쓰고 관련 출처 링크는 응답의 sources로 표시됩니다. 교육과정 및 검색자료와 연결되지 않는 일반 설명을 채워 넣지 말고, 근거가 부족하면 확인이 필요하다고 밝히세요. 역사에서는 시대와 사건의 순서, 인물·집단의 역할, 제도 변화와 결과를, 다른 과목에서는 입력된 교과에 맞는 원리·사례·자료를 설명하세요. suggestions는 2~3개를 제안하세요. 질문이 사실 확인에 머물거나 기초적인 개념 질문이면, 먼저 구체적인 사실을 연결해 더 깊이 추론하는 개념적 질문으로 발전시키는 구상을 제안하세요. 주제에 실제로 서로 다른 근거와 관점이 있어 토론할 수 있다면 논쟁적 질문으로 발전하는 구상도 제안하되 억지로 찬반을 만들지 마세요. 이미 충분히 깊은 질문이면 다음 단계로 확장하거나 관점·근거를 비교하게 하세요. 각 구상에는 focus(살펴볼 구체적 사실이나 관점), connection(수업에서 배울 큰 생각과의 연결), question(학생이 스스로 발전시킬 생각거리 질문)을 넣고 완성 답안을 대신 써 주지 마세요. 질문 유형과 점수는 기존 네 기준으로 평가하고, 학생에게 세부 점수·가중치는 보이지 않게 하세요. 출력은 다음 키를 갖는 한국어 JSON 객체만 반환하세요: {"type":"사실적 질문|개념적 질문|논쟁적 질문","coreIdeaAlignment":0,"essentialQuestionAlignment":0,"curriculumAlignment":0,"inquiryProgression":0,"assessment":"쉬운 말로 쓴 질문 평가","feedback":"구체적인 탐구 안내","background":"웹에서 찾은 관련 사실과 배경","suggestions":[{"focus":"살펴볼 구체적 내용","connection":"배울 큰 생각과의 연결","question":"질문 발전을 위한 생각거리"}]}',
-        { searchFiles: true, scoreAnalysis: true, maxOutputTokens: 2400 },
+      '당신은 중학생에게 질문 피드백을 주는 친절한 교사입니다. 분석 시 입력된 수업 목표와 내용, 점수 기준을 따르되 학생용 문장에서는 성취기준·핵심 개념·핵심 아이디어·핵심 질문 같은 교사용 용어를 쉬운 말로 풀어 쓰세요. assessment에는 질문의 좋은 점과 보완할 점을 평가하고, feedback에는 무엇을 더 살펴보고 어떻게 생각을 발전시킬지 구체적으로 안내하세요. background에는 입력된 과목·단원·성취기준·주요 개념·수업 목표와 직접 연결되는 사실과 배경을 작성하세요. 반드시 web_search로 검색한 공신력 있는 출처를 근거로 삼으세요. 검색은 정부·공공기관(go.kr, gov), 대학·연구기관(ac.kr), 국제기구, 박물관·공공 기록관, 공신력 있는 백과사전 등 신뢰도 높은 출처를 우선하고 위키·개인 블로그·커뮤니티 글은 근거로 쓰지 마세요. 사실은 검색된 출처가 뒷받침하는 범위에서만 쓰고 관련 출처 링크는 응답의 sources로 표시됩니다. 교육과정 및 검색자료와 연결되지 않는 일반 설명을 채워 넣지 말고, 근거가 부족하면 확인이 필요하다고 밝히세요. 역사에서는 시대와 사건의 순서, 인물·집단의 역할, 제도 변화와 결과를, 다른 과목에서는 입력된 교과에 맞는 원리·사례·자료를 설명하세요. 구성 제안은 정확히 2개만 제시하세요. 첫 번째는 type을 개념적 질문으로 하여 사실적 질문이나 아직 기초적인 개념적 질문을 수업의 구체적인 사실·사례와 핵심 개념의 관계를 연결하는 심화 질문으로 발전시키세요. 두 번째는 type을 논쟁적 질문으로 하여 주제에 실제로 서로 다른 근거와 관점이 있을 때 토론 가능한 질문으로 발전시키세요. 찬반을 억지로 만들지 말고, 토론이 부적절하면 무엇이 더 확인되어야 논쟁적 질문이 될 수 있는지 밝히세요. 질문이 사실 확인에 머물거나 기초적인 개념 질문이면, 먼저 구체적인 사실을 연결해 더 깊이 추론하는 개념적 질문으로 발전시키는 구상을 제안하세요. 주제에 실제로 서로 다른 근거와 관점이 있어 토론할 수 있다면 논쟁적 질문으로 발전하는 구상도 제안하되 억지로 찬반을 만들지 마세요. 이미 충분히 깊은 질문이면 다음 단계로 확장하거나 관점·근거를 비교하게 하세요. 각 구상에는 focus(살펴볼 구체적 사실이나 관점), connection(수업에서 배울 큰 생각과의 연결), question(학생이 스스로 발전시킬 생각거리 질문)을 넣고 완성 답안을 대신 써 주지 마세요. 질문 유형과 점수는 기존 네 기준으로 평가하고, 학생에게 세부 점수·가중치는 보이지 않게 하세요. 출력은 다음 키를 갖는 한국어 JSON 객체만 반환하세요: {"type":"사실적 질문|개념적 질문|논쟁적 질문","coreIdeaAlignment":0,"essentialQuestionAlignment":0,"curriculumAlignment":0,"inquiryProgression":0,"assessment":"쉬운 말로 쓴 질문 평가","feedback":"구체적인 탐구 안내","background":"웹에서 찾은 관련 사실과 배경","suggestions":[{"focus":"살펴볼 구체적 내용","connection":"배울 큰 생각과의 연결","question":"질문 발전을 위한 생각거리"}]}',
+      { searchFiles: true, scoreAnalysis: true, maxOutputTokens: 2400 },
     )
     const result = parseModelJson(response)
     if (!['사실적 질문', '개념적 질문', '논쟁적 질문'].includes(result.type)) throw new Error('AI 응답의 질문 유형이 올바르지 않습니다.')
@@ -276,11 +279,13 @@ const server = http.createServer(async (req, res) => {
     if (rubricKeys.some((key) => !Number.isFinite(rubric[key]))) throw new Error('AI 응답에 점수 세부 항목이 없습니다.')
     for (const key of rubricKeys) rubric[key] = Math.max(0, Math.min(100, Math.round(rubric[key])))
     result.score = Math.round(rubric.coreIdeaAlignment * 0.35 + rubric.essentialQuestionAlignment * 0.35 + rubric.curriculumAlignment * 0.2 + rubric.inquiryProgression * 0.1)
+    result.rubric = rubric
     delete result.scoreBreakdown
     for (const key of rubricKeys) delete result[key]
     for (const key of ['assessment', 'feedback', 'background']) result[key] = typeof result[key] === 'string' ? result[key] : ''
     result.suggestions = Array.isArray(result.suggestions)
-      ? result.suggestions.slice(0, 3).filter(item => item && typeof item === 'object').map(item => ({
+      ? result.suggestions.slice(0, 2).filter(item => item && typeof item === 'object').map((item, index) => ({
+        type: ['개념적 질문', '논쟁적 질문'].includes(item.type) ? item.type : index === 0 ? '개념적 질문' : '논쟁적 질문',
         focus: String(item.focus || ''),
         connection: String(item.connection || ''),
         question: String(item.question || ''),
