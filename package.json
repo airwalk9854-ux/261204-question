@@ -8,6 +8,7 @@
     "dev:vite": "vite",
     "api": "node api-server.js",
     "build": "vite build",
+    "build:demo": "vite build --config vite.demo.config.js",
     "preview": "vite preview"
   },
   "devDependencies": {
