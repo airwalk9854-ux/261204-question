@@ -29,6 +29,8 @@ function inlineDemoAssets() {
 
 export default defineConfig({
   configFile: false,
+  // The standalone demo must never embed credentials from the local .env file.
+  envDir: false,
   base: './',
   plugins: [inlineDemoAssets()],
   server: { proxy: { '/api': 'http://127.0.0.1:8787' } },
